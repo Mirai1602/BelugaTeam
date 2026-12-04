@@ -5,3 +5,4 @@ PyQt6-Fluent-Widgets
 matplotlib>=3.8
 numpy>=1.26
 sympy>=1.12
+reportlab>=4.0
