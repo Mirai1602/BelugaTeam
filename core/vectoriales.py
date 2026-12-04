@@ -1,4 +1,5 @@
 from fractions import Fraction
+from sympy import Matrix, Rational
 
 
 class VectorModel:
@@ -112,6 +113,44 @@ class VectorModel:
             "resultado": resultado,
             "pasos": "\n".join(pasos)
         }
+
+
+    @staticmethod
+    def independencia_lineal(generadores):
+        """Clasifica independencia y obtiene una relación no trivial exacta si existe."""
+        if not generadores:
+            raise ValueError("Debes ingresar al menos un vector.")
+        VectorModel.validar_misma_dimension(*generadores)
+        columnas = []
+        for vector in generadores:
+            columnas.append([Rational(v.numerator, v.denominator) if isinstance(v, Fraction) else Rational(str(v)) for v in vector])
+        matriz = Matrix.hstack(*[Matrix(v) for v in columnas])
+        rango = int(matriz.rank())
+        cantidad = len(generadores)
+        pasos = [
+            "=== ANÁLISIS DE INDEPENDENCIA LINEAL ===",
+            f"Se construye A colocando los {cantidad} vectores como columnas.",
+            f"Dimensión del espacio: {matriz.rows}; cantidad de vectores: {cantidad}.",
+            f"Rango(A) = {rango}.",
+            f"Se resuelve A·c = 0 para buscar una combinación lineal nula no trivial."
+        ]
+        nucleo = matriz.nullspace()
+        if not nucleo:
+            clasificacion = "Linealmente independientes"
+            relacion = None
+            pasos.append("El núcleo solo contiene la solución trivial c = 0; por tanto, los vectores son linealmente independientes.")
+        else:
+            clasificacion = "Linealmente dependientes"
+            coef = nucleo[0]
+            relacion = [Fraction(int(v.p), int(v.q)) for v in coef]
+            terminos = []
+            for i, valor in enumerate(relacion, start=1):
+                if valor:
+                    terminos.append(f"({VectorModel.valor(valor)})v{i}")
+            pasos.append("Existe una solución no trivial del sistema homogéneo.")
+            pasos.append("Relación de dependencia: " + " + ".join(terminos) + " = 0")
+        pasos.append(f"Conclusión: {clasificacion}.")
+        return {"clasificacion": clasificacion, "rango": rango, "cantidad_vectores": cantidad, "relacion": relacion, "pasos": "\n".join(pasos)}
 
     @staticmethod
     def _gauss_jordan_con_pasos(matriz, cantidad_variables):

@@ -3,6 +3,40 @@ from fractions import Fraction
 
 class MatrizModel:
 
+    @staticmethod
+    def parsear_numero(texto):
+        """Convierte enteros, fracciones o decimales a Fraction exacta.
+
+        Acepta, por ejemplo: 3, -2, 0.75, 0,75, 3/4 y -1.25.
+        Los decimales se convierten desde su texto para evitar errores binarios.
+        """
+        texto = str(texto).strip().replace(",", ".")
+        if not texto:
+            return Fraction(0)
+        try:
+            return Fraction(texto)
+        except (ValueError, ZeroDivisionError) as exc:
+            raise ValueError(
+                f"El valor '{texto}' no es válido. Usa un entero, decimal o fracción "
+                "(por ejemplo: 2, 0.5 o 1/2); el denominador no puede ser cero."
+            ) from exc
+
+    @staticmethod
+    def formatear_numero(valor, formato="fraccion", decimales=8):
+        """Presenta un valor exacto como fracción o decimal sin alterar el dato."""
+        if formato == "fraccion":
+            if isinstance(valor, Fraction):
+                return str(valor.numerator) if valor.denominator == 1 else f"{valor.numerator}/{valor.denominator}"
+            if isinstance(valor, int):
+                return str(valor)
+            valor = Fraction(str(valor))
+            return str(valor.numerator) if valor.denominator == 1 else f"{valor.numerator}/{valor.denominator}"
+
+        numero = float(valor)
+        if abs(numero) < 0.5 * (10 ** -decimales):
+            numero = 0.0
+        return f"{numero:.{decimales}f}".rstrip("0").rstrip(".")
+
     # Suma
     @staticmethod
     def sumar(matrices):
@@ -59,6 +93,29 @@ class MatrizModel:
             res = sub_res
 
         return res
+
+
+    @staticmethod
+    def escalar(matriz, factor):
+        """Multiplica cada elemento de una matriz por un escalar."""
+        if not matriz or not matriz[0]:
+            raise ValueError("La matriz no puede estar vacía.")
+        return [[factor * valor for valor in fila] for fila in matriz]
+
+    @staticmethod
+    def combinacion_escalar(matrices, escalares):
+        """Calcula c1*A1 + ... + cn*An para matrices de igual dimensión."""
+        if not matrices or len(matrices) != len(escalares):
+            raise ValueError("Debe existir un escalar por cada matriz.")
+        filas, columnas = len(matrices[0]), len(matrices[0][0])
+        if any(len(m) != filas or any(len(f) != columnas for f in m) for m in matrices):
+            raise ValueError("Todas las matrices deben tener las mismas dimensiones.")
+        resultado = [[0 for _ in range(columnas)] for _ in range(filas)]
+        for matriz, escalar in zip(matrices, escalares):
+            for i in range(filas):
+                for j in range(columnas):
+                    resultado[i][j] += escalar * matriz[i][j]
+        return resultado
 
     # Formato de matriz
     @staticmethod
