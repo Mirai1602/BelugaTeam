@@ -1,6 +1,7 @@
 
 """Ventana principal de BelugaCalc con barra lateral en forma de S."""
 
+from pathlib import Path
 from PyQt6.QtCore import (
     Qt,
     QPropertyAnimation,
@@ -41,6 +42,7 @@ from ui.determinantes_window import DeterminantesWindow
 from ui.biseccion_window import BiseccionWindow
 from ui.regula_falsi_window import RegulaFalsiWindow
 from ui.metodos_abiertos_window import MetodosAbiertosWindow
+from ui.tutorial_dialog import mostrar_tutorial
 
 
 # ==========================================
@@ -487,6 +489,31 @@ class PillSidebar(QWidget):
         self.anim.start()
         self.anim_max.start()
 
+    def agregar_boton_tutorial(self, callback):
+        """Agrega el botón Beluga en la parte inferior de la barra lateral."""
+        self.layout_main.addStretch(1)
+        self.btn_tutorial = QPushButton(self)
+        self.btn_tutorial.setFixedSize(46, 46)
+        self.btn_tutorial.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_tutorial.setToolTip("Modo tutorial del módulo actual")
+        ruta_asset = (
+            Path(__file__).resolve().parent.parent
+            / "assets" / "belugaButton.png"
+        )
+        self.btn_tutorial.setIcon(QIcon(str(ruta_asset)))
+        self.btn_tutorial.setIconSize(QSize(42, 42))
+        self.btn_tutorial.setStyleSheet("""
+            QPushButton { background: transparent; border: none; border-radius: 23px; padding: 1px; }
+            QPushButton:hover { background: #62B9FF; }
+        """)
+        self.btn_tutorial.clicked.connect(callback)
+        self.layout_main.addWidget(self.btn_tutorial, 0, Qt.AlignmentFlag.AlignHCenter)
+        self.btn_tutorial.hide()
+
+    def mostrar_boton_tutorial(self, visible):
+        if hasattr(self, "btn_tutorial"):
+            self.btn_tutorial.setVisible(bool(visible))
+
     # ======================================
     # FORMA DE S ORIGINAL - NO MODIFICADA
     # ======================================
@@ -784,6 +811,8 @@ class MainWindow(QMainWindow):
                 lambda i=indice: self.abrir_pantalla(i)
             )
 
+        self.sidebar.agregar_boton_tutorial(self.mostrar_tutorial_actual)
+
         main_layout.addWidget(
             self.sidebar
         )
@@ -803,9 +832,29 @@ class MainWindow(QMainWindow):
         if indice == 9:
             self.ventana_metodos_abiertos.mostrar_newton()
 
-        self.stack.setCurrentIndex(
-            indice
-        )
+        self.stack.setCurrentIndex(indice)
+        self.sidebar.mostrar_boton_tutorial(indice != 0)
+
+    def mostrar_tutorial_actual(self):
+        """Abre el tutorial que corresponde a la pantalla visible."""
+        indice = self.stack.currentIndex()
+        modulos = {
+            1: "basica",
+            2: "determinantes",
+            3: "inversa",
+            4: "avanzada",
+            5: "ecuaciones",
+            6: "vectores",
+            7: "biseccion",
+            8: "regula_falsi",
+        }
+        if indice == 9:
+            metodo = self.ventana_metodos_abiertos.paginas.currentIndex()
+            modulo = "newton" if metodo == 0 else "secante"
+        else:
+            modulo = modulos.get(indice)
+        if modulo:
+            mostrar_tutorial(modulo, self)
 
     def abrir_metodos_abiertos(self):
         self.abrir_pantalla(9)
@@ -838,11 +887,13 @@ class MainWindow(QMainWindow):
         indice = mapping[modulo]
 
         if indice == 9:
-            self.ventana_metodos_abiertos.mostrar_newton()
+            if modulo == "secante":
+                self.ventana_metodos_abiertos.mostrar_secante()
+            else:
+                self.ventana_metodos_abiertos.mostrar_newton()
 
-        self.stack.setCurrentIndex(
-            indice
-        )
+        self.stack.setCurrentIndex(indice)
+        self.sidebar.mostrar_boton_tutorial(indice != 0)
 
         if indice < len(self.sidebar.botones):
             self.sidebar.seleccionar_boton(

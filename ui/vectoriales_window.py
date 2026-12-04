@@ -19,6 +19,8 @@ COLOR_CELESTE_HIELO = "#9ABCE0"
 COLOR_AZUL_CLARO = "#C4D4E6"
 
 
+from ui.exportador_pdf import instalar_boton_exportar
+
 class VectorialesWindow(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -27,6 +29,7 @@ class VectorialesWindow(QDialog):
         self.setWindowTitle("BelugaCalc - Módulo de Vectores")
         self.resize(1150, 820)
         self.setup_ui()
+        instalar_boton_exportar(self, "Vectores")
         self.generar_vectores()
 
     def setup_ui(self):
@@ -227,7 +230,7 @@ class VectorialesWindow(QDialog):
 
         self.combo_operacion = QComboBox()
         self.combo_operacion.addItems([
-            "Suma", "Resta", "Multiplicación por escalar", "Combinación lineal"
+            "Suma", "Resta", "Multiplicación por escalar", "Combinación lineal", "Independencia lineal"
         ])
         self.combo_operacion.setFixedHeight(36)
         self.combo_operacion.setStyleSheet(f"""
@@ -542,6 +545,17 @@ class VectorialesWindow(QDialog):
                 expr_ecuacion = f"{escalar} · v1 = {vector_fmt}"
                 self.lbl_expresion_res.setText(f"Expresión de Resultado:\n{expr_ecuacion}")
                 texto_bitacora = f"<pre style='font-family: Consolas; font-size: 12px; color: #334155;'>{res['pasos']}</pre>"
+
+            elif operacion == "Independencia lineal":
+                respuesta = VectorModel.independencia_lineal(vectores)
+                texto_resultado = (f"{respuesta['clasificacion']}\n"
+                                   f"Rango: {respuesta['rango']} / {respuesta['cantidad_vectores']}")
+                if respuesta["relacion"] is not None:
+                    coef_fmt = VectorModel.formato_vector(respuesta["relacion"])
+                    texto_resultado += f"\nRelación: {coef_fmt}"
+                expr_ecuacion = f"Independencia lineal: {respuesta['clasificacion']}"
+                self.lbl_expresion_res.setText(f"Expresión de Resultado:\n{expr_ecuacion}")
+                texto_bitacora = f"<pre style='font-family: Consolas; font-size: 12px; color: #334155;'>{respuesta['pasos']}</pre>"
 
             else:  # Combinación lineal
                 objetivo = self.leer_vector(self.tabla_objetivo)

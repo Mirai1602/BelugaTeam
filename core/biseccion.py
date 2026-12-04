@@ -1,97 +1,7 @@
 """Método de bisección con validación de continuidad, signos y error aproximado."""
-import ast
 import math
 import sympy as sp
-
-X = sp.Symbol("x")
-
-_FUNCTIONS = {
-    "sin": sp.sin, "cos": sp.cos, "tan": sp.tan,
-    "asin": sp.asin, "acos": sp.acos, "atan": sp.atan,
-    "sqrt": sp.sqrt, "log": sp.log, "ln": sp.log,
-    "exp": sp.exp, "abs": sp.Abs,
-}
-_CONSTANTS = {"pi": sp.pi, "e": sp.E}
-
-
-def _ast_a_sympy(nodo):
-    """Interpreta únicamente operaciones y funciones matemáticas permitidas."""
-    if isinstance(nodo, ast.Expression):
-        return _ast_a_sympy(nodo.body)
-    if isinstance(nodo, ast.Constant) and isinstance(nodo.value, (int, float)):
-        return sp.sympify(nodo.value)
-    if isinstance(nodo, ast.Name):
-        if nodo.id == "x":
-            return X
-        if nodo.id in _CONSTANTS:
-            return _CONSTANTS[nodo.id]
-        raise ValueError(f"Nombre no permitido en la función: {nodo.id}")
-    if isinstance(nodo, ast.BinOp):
-        izquierda = _ast_a_sympy(nodo.left)
-        derecha = _ast_a_sympy(nodo.right)
-        operaciones = {
-            ast.Add: lambda: izquierda + derecha,
-            ast.Sub: lambda: izquierda - derecha,
-            ast.Mult: lambda: izquierda * derecha,
-            ast.Div: lambda: izquierda / derecha,
-            ast.Pow: lambda: izquierda ** derecha,
-            ast.Mod: lambda: sp.Mod(izquierda, derecha),
-        }
-        for tipo, operacion in operaciones.items():
-            if isinstance(nodo.op, tipo):
-                return operacion()
-        raise ValueError("Operador matemático no permitido.")
-    if isinstance(nodo, ast.UnaryOp):
-        valor = _ast_a_sympy(nodo.operand)
-        if isinstance(nodo.op, ast.UAdd):
-            return valor
-        if isinstance(nodo.op, ast.USub):
-            return -valor
-        raise ValueError("Operador unario no permitido.")
-    if isinstance(nodo, ast.Call) and isinstance(nodo.func, ast.Name):
-        nombre = nodo.func.id
-        if nombre not in _FUNCTIONS or nodo.keywords or len(nodo.args) != 1:
-            raise ValueError(f"Función no permitida o argumentos incorrectos: {nombre}")
-        return _FUNCTIONS[nombre](_ast_a_sympy(nodo.args[0]))
-    raise ValueError("La expresión contiene sintaxis no permitida.")
-
-
-def preparar_funcion(expresion):
-    """Valida y prepara una función matemática de una variable x."""
-    if not isinstance(expresion, str) or not expresion.strip():
-        raise ValueError("Debes ingresar una función matemática.")
-    texto = expresion.strip().replace("^", "**")
-    try:
-        arbol = ast.parse(texto, mode="eval")
-        simbolica = _ast_a_sympy(arbol)
-    except (SyntaxError, TypeError, ZeroDivisionError, ValueError) as exc:
-        if isinstance(exc, ValueError):
-            raise
-        raise ValueError(
-            "La función no es válida. Ejemplo: x^3 - 2*x - 5. "
-            "Puedes usar sin, cos, tan, sqrt, log y exp."
-        ) from exc
-
-    if simbolica.free_symbols - {X}:
-        raise ValueError("La función solo puede contener la variable x.")
-
-    numerica = sp.lambdify(X, simbolica, modules=["math"])
-
-    def f(valor):
-        try:
-            resultado = float(numerica(float(valor)))
-        except (ValueError, TypeError, ZeroDivisionError, OverflowError) as exc:
-            raise ValueError(
-                f"No se puede evaluar la función en x = {valor:.10g}. "
-                "Revisa el dominio de la función."
-            ) from exc
-        if not math.isfinite(resultado):
-            raise ValueError(
-                f"La función no produce un valor real finito en x = {valor:.10g}."
-            )
-        return resultado
-
-    return simbolica, f
+from core.expresiones import X, preparar_funcion
 
 
 def verificar_continuidad(simbolica, a, b):
@@ -135,13 +45,16 @@ def resolver_biseccion(expresion, a, b, tolerancia, max_iteraciones):
         raise ValueError("El número máximo de iteraciones debe ser al menos 1.")
 
     simbolica, f = preparar_funcion(expresion)
-    verificar_continuidad(simbolica, a, b)
+    # Evaluar primero los extremos: una raíz puede estar justo en la frontera
+    # del dominio y no es necesario exigir continuidad fuera de ese punto.
     fa, fb = f(a), f(b)
-
-    if fa == 0:
-        return simbolica, [], a, 0.0, f"La raíz exacta coincide con A = {a:g}.", (a, b), (a, b)
-    if fb == 0:
-        return simbolica, [], b, 0.0, f"La raíz exacta coincide con B = {b:g}.", (a, b), (a, b)
+    escala = max(1.0, abs(fa), abs(fb))
+    eps_raiz = 1e-12 * escala
+    if abs(fa) <= eps_raiz:
+        return simbolica, [], a, 0.0, f"Raíz detectada en el extremo A = {a:g}; no se requieren iteraciones.", (a, b), (a, b)
+    if abs(fb) <= eps_raiz:
+        return simbolica, [], b, 0.0, f"Raíz detectada en el extremo B = {b:g}; no se requieren iteraciones.", (a, b), (a, b)
+    verificar_continuidad(simbolica, a, b)
     if fa * fb >= 0:
         raise ValueError(
             "El intervalo no encierra una raíz: f(A) y f(B) deben tener signos opuestos. "

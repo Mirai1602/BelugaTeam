@@ -23,6 +23,8 @@ COLOR_CELESTE_HIELO = "#9ABCE0"
 COLOR_AZUL_CLARO = "#C4D4E6"
 
 
+from ui.exportador_pdf import instalar_boton_exportar
+
 class InversaWindow(QWidget):
     """Interfaz Dashboard para el módulo de matrices inversas."""
 
@@ -32,6 +34,7 @@ class InversaWindow(QWidget):
         self.setWindowTitle("BelugaCalc - Matrices Inversas")
         self.resize(1100, 800)
         self.init_ui()
+        instalar_boton_exportar(self, "Matrices Inversas")
         self.generar_matriz()
 
     def init_ui(self):

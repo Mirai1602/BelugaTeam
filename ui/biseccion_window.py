@@ -12,7 +12,12 @@ from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
 
 from core.biseccion import preparar_funcion, resolver_biseccion, verificar_continuidad
+from core.expresiones import buscar_intervalos
+from ui.teclado_matematico import crear_teclado_matematico
+from ui.scroll_utils import instalar_scroll_vertical
 
+
+from ui.exportador_pdf import instalar_boton_exportar
 
 class BiseccionWindow(QWidget):
     """Interfaz del método de bisección: graficar, elegir intervalo y resolver."""
@@ -21,10 +26,14 @@ class BiseccionWindow(QWidget):
         self.setStyleSheet("background-color: #F4F8FB;")
         self._funcion_graficada = None
         self._intervalo_verificado = None
+        self._intervalos_detectados = []
+        self._indice_intervalo = -1
         self._crear_interfaz()
+        instalar_boton_exportar(self, "Método de Bisección")
 
     def _crear_interfaz(self):
-        principal = QVBoxLayout(self)
+        contenido = QWidget()
+        principal = QVBoxLayout(contenido)
         principal.setContentsMargins(20, 16, 20, 16)
         principal.setSpacing(10)
 
@@ -46,6 +55,7 @@ class BiseccionWindow(QWidget):
 
         self.txt_funcion = QLineEdit("x^4 - 5*x^3 + 0.5*x^2 - 11*x + 10")
         self.txt_funcion.setPlaceholderText("Ejemplo: x^3 - 2*x - 5")
+        self.txt_funcion.textChanged.connect(self._invalidar_intervalos)
         self.spin_xi = QDoubleSpinBox()
         self.spin_xi.setRange(-1e9, 1e9)
         self.spin_xi.setDecimals(10)
@@ -81,6 +91,10 @@ class BiseccionWindow(QWidget):
             fila.addLayout(grupo, 3 if widget is self.txt_funcion else 1)
         principal.addWidget(tarjeta)
 
+        # Teclado matemático para escribir la función sin depender del teclado físico.
+        self.teclado_matematico = crear_teclado_matematico(self.txt_funcion)
+        principal.addWidget(self.teclado_matematico)
+
         acciones = QHBoxLayout()
         self.btn_graficar = QPushButton("1. Graficar función")
         self.btn_verificar = QPushButton("2. Verificar intervalo")
@@ -106,6 +120,21 @@ class BiseccionWindow(QWidget):
         acciones.addWidget(self.btn_verificar)
         acciones.addWidget(self.btn_calcular)
         acciones.addWidget(self.btn_limpiar)
+        self.btn_intervalo_anterior = QPushButton("◀")
+        self.btn_intervalo_siguiente = QPushButton("▶")
+        self.lbl_selector_intervalo = QLabel("Sin intervalos")
+        for nav in (self.btn_intervalo_anterior, self.btn_intervalo_siguiente):
+            nav.setCursor(Qt.CursorShape.PointingHandCursor)
+            nav.setFixedWidth(38)
+            nav.setStyleSheet("QPushButton{background:#DCEAF5;color:#04335A;border:1px solid #B8CCDE;border-radius:7px;padding:7px;font-weight:900;} QPushButton:disabled{color:#94A3B8;background:#F1F5F9;}")
+        self.lbl_selector_intervalo.setStyleSheet("color:#04335A;font-weight:700;padding:4px;")
+        self.btn_intervalo_anterior.clicked.connect(lambda: self.seleccionar_intervalo(-1))
+        self.btn_intervalo_siguiente.clicked.connect(lambda: self.seleccionar_intervalo(1))
+        self.btn_intervalo_anterior.setEnabled(False)
+        self.btn_intervalo_siguiente.setEnabled(False)
+        acciones.addWidget(self.btn_intervalo_anterior)
+        acciones.addWidget(self.lbl_selector_intervalo)
+        acciones.addWidget(self.btn_intervalo_siguiente)
         acciones.addStretch()
         principal.addLayout(acciones)
 
@@ -166,6 +195,8 @@ class BiseccionWindow(QWidget):
         self.spin_vista_max.setRange(-1e9, 1e9)
         self.spin_vista_max.setDecimals(4)
         self.spin_vista_max.setValue(3.0)
+        self.spin_vista_min.valueChanged.connect(self._invalidar_intervalos)
+        self.spin_vista_max.valueChanged.connect(self._invalidar_intervalos)
         rango.addWidget(self.spin_vista_max)
         rango.addStretch()
         lg.addLayout(rango)
@@ -185,6 +216,9 @@ class BiseccionWindow(QWidget):
         splitter.setSizes([270, 360])
         principal.addWidget(splitter, 1)
 
+        # Toda la vista se desplaza; desplegar el teclado no aumenta la ventana.
+        instalar_scroll_vertical(self, contenido)
+
     def graficar_funcion(self):
         """Grafica primero la función para que el usuario inspeccione continuidad y raíces."""
         try:
@@ -199,13 +233,73 @@ class BiseccionWindow(QWidget):
             self._dibujar_grafica(simbolica, x_min, x_max)
             self.tabla.setRowCount(0)
             self.bitacora.clear()
-            self.lbl_resultado.setText(
-                "Gráfica lista. Inspecciona si la función es continua y elige A y B alrededor de un cruce con el eje X."
-            )
+            candidatos = buscar_intervalos(expresion, x_min, x_max)
+            validos = []
+            for candidato in candidatos:
+                try:
+                    verificar_continuidad(simbolica, candidato["a"], candidato["b"])
+                    validos.append(candidato)
+                except ValueError:
+                    continue
+            self._intervalos_detectados = validos
+            self._indice_intervalo = 0 if validos else -1
+            self._actualizar_selector_intervalos()
+            if validos:
+                elegido = validos[0]
+                self.spin_xi.setValue(float(elegido["a"]))
+                self.spin_xf.setValue(float(elegido["b"]))
+                self._dibujar_grafica(simbolica, x_min, x_max, intervalo_inicial=(elegido["a"], elegido["b"]))
+                self.lbl_resultado.setText(
+                    f"Gráfica lista. Se detectaron {len(validos)} intervalo(s) candidato(s). "
+                    f"Se seleccionó automáticamente [{elegido['a']:.8g}, {elegido['b']:.8g}]. "
+                    "Puedes cambiarlo antes de calcular."
+                )
+            else:
+                self.lbl_resultado.setText(
+                    "Gráfica lista, pero no se detectó un intervalo válido en el rango visible. "
+                    "Amplía el rango o revisa el dominio de la función."
+                )
         except ValueError as exc:
             QMessageBox.warning(self, "No se pudo graficar", str(exc))
         except Exception as exc:
             QMessageBox.critical(self, "Error de gráfica", f"No se pudo generar la gráfica.\nDetalle: {exc}")
+
+    def _invalidar_intervalos(self, *_):
+        if not hasattr(self, "_intervalos_detectados"):
+            return
+        self._intervalos_detectados = []
+        self._indice_intervalo = -1
+        self._intervalo_verificado = None
+        self._funcion_graficada = None
+        if hasattr(self, "btn_intervalo_anterior"):
+            self._actualizar_selector_intervalos()
+
+    def _actualizar_selector_intervalos(self):
+        total = len(self._intervalos_detectados)
+        if total == 0 or self._indice_intervalo < 0:
+            self.lbl_selector_intervalo.setText("Sin intervalos")
+            self.btn_intervalo_anterior.setEnabled(False)
+            self.btn_intervalo_siguiente.setEnabled(False)
+            return
+        self.lbl_selector_intervalo.setText(f"Intervalo {self._indice_intervalo + 1} de {total}")
+        self.btn_intervalo_anterior.setEnabled(self._indice_intervalo > 0)
+        self.btn_intervalo_siguiente.setEnabled(self._indice_intervalo < total - 1)
+
+    def seleccionar_intervalo(self, desplazamiento):
+        if not self._intervalos_detectados:
+            return
+        nuevo = self._indice_intervalo + desplazamiento
+        if not 0 <= nuevo < len(self._intervalos_detectados):
+            return
+        self._indice_intervalo = nuevo
+        elegido = self._intervalos_detectados[nuevo]
+        self.spin_xi.setValue(float(elegido["a"]))
+        self.spin_xf.setValue(float(elegido["b"]))
+        self._intervalo_verificado = None
+        self._actualizar_selector_intervalos()
+        simbolica, _ = preparar_funcion(self.txt_funcion.text().strip())
+        self._dibujar_grafica(simbolica, self.spin_vista_min.value(), self.spin_vista_max.value(), intervalo_inicial=(elegido["a"], elegido["b"]))
+        self.lbl_resultado.setText(f"Seleccionado intervalo {nuevo + 1} de {len(self._intervalos_detectados)}: [{elegido['a']:.10g}, {elegido['b']:.10g}]. Verifica el intervalo antes de calcular.")
 
     def verificar_intervalo(self):
         """Comprueba continuidad y cambio de signo antes de iniciar iteraciones."""
@@ -371,6 +465,9 @@ class BiseccionWindow(QWidget):
         self.lbl_resultado.setText("Paso 1: ingresa la función y presiona 'Graficar función'.")
         self._funcion_graficada = None
         self._intervalo_verificado = None
+        self._intervalos_detectados = []
+        self._indice_intervalo = -1
+        self._actualizar_selector_intervalos()
         self.ax.clear()
         self.ax.grid(True, alpha=0.25)
         self.canvas.draw()

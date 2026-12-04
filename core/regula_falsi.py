@@ -28,13 +28,16 @@ def resolver_regula_falsi(expresion, a, b, tolerancia, max_iteraciones):
         raise ValueError("El máximo de iteraciones debe ser al menos 1.")
 
     simbolica, f = preparar_funcion(expresion)
-    verificar_continuidad(simbolica, a, b)
+    # Comprobar raíces en los extremos antes de exigir continuidad en todo
+    # el intervalo: el extremo puede ser una frontera válida del dominio.
     fa, fb = f(a), f(b)
-
-    if fa == 0:
-        return simbolica, [], a, 0.0, f"La raíz exacta coincide con A = {a:g}.", (a, b), (a, b)
-    if fb == 0:
-        return simbolica, [], b, 0.0, f"La raíz exacta coincide con B = {b:g}.", (a, b), (a, b)
+    escala = max(1.0, abs(fa), abs(fb))
+    eps_raiz = 1e-12 * escala
+    if abs(fa) <= eps_raiz:
+        return simbolica, [], a, 0.0, f"Raíz detectada en el extremo A = {a:g}; no se requieren iteraciones.", (a, b), (a, b)
+    if abs(fb) <= eps_raiz:
+        return simbolica, [], b, 0.0, f"Raíz detectada en el extremo B = {b:g}; no se requieren iteraciones.", (a, b), (a, b)
+    verificar_continuidad(simbolica, a, b)
     if fa * fb >= 0:
         raise ValueError(
             "El intervalo no encierra una raíz: f(A) y f(B) deben tener signos opuestos. "

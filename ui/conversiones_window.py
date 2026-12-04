@@ -1,3 +1,4 @@
+from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QComboBox,
     QLineEdit, QPushButton, QTextEdit, QScrollArea, QWidget,
@@ -5,7 +6,10 @@ from PyQt6.QtWidgets import (
 )
 
 from core.conversiones import Conversiones
+from ui.tutorial_dialog import mostrar_tutorial
 
+
+from ui.exportador_pdf import instalar_boton_exportar
 
 class ConversionesWindow(QDialog):
     """Ventana independiente para las conversiones de sistemas numéricos."""
@@ -16,12 +20,24 @@ class ConversionesWindow(QDialog):
         self.resize(650, 600)
         self.setModal(False)
         self.init_ui()
+        instalar_boton_exportar(self, "Conversiones")
 
     def init_ui(self):
         layout_principal = QVBoxLayout(self)
 
+        encabezado = QHBoxLayout()
         titulo = QLabel("<h2>Conversiones de Sistemas Numéricos</h2>")
-        layout_principal.addWidget(titulo)
+        encabezado.addWidget(titulo, 1)
+        btn_tutorial = QPushButton("🐋 Tutorial")
+        btn_tutorial.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_tutorial.setStyleSheet("""
+            QPushButton { background:#04335A; color:white; border:1px solid #04335A;
+                border-radius:12px; padding:8px 14px; font-weight:700; }
+            QPushButton:hover { background:#4474A3; }
+        """)
+        btn_tutorial.clicked.connect(lambda: mostrar_tutorial("conversiones", self))
+        encabezado.addWidget(btn_tutorial)
+        layout_principal.addLayout(encabezado)
 
         descripcion = QLabel(
             "Seleccione la conversión, introduzca el número y consulte "

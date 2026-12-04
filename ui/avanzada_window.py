@@ -5,7 +5,7 @@ from fractions import Fraction
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QSpinBox,
     QPushButton, QTableWidget, QTableWidgetItem, QMessageBox,
-    QTextEdit, QFrame, QGraphicsDropShadowEffect, QHeaderView
+    QTextEdit, QFrame, QGraphicsDropShadowEffect, QHeaderView, QCheckBox
 )
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor
@@ -24,6 +24,8 @@ COLOR_CELESTE_HIELO = "#9ABCE0"
 COLOR_AZUL_CLARO = "#C4D4E6"
 
 
+from ui.exportador_pdf import instalar_boton_exportar
+
 class CalculadoraMatricesAvanzada(QWidget):
     def __init__(self, ventana_principal=None):
         super().__init__()
@@ -33,7 +35,10 @@ class CalculadoraMatricesAvanzada(QWidget):
         self.resize(1100, 800)
 
         self.tablas = []
+        self.ultimo_resultado = None
+        self.ultima_clasificacion = ""
         self.init_ui()
+        instalar_boton_exportar(self, "Calculadora Avanzada")
 
     def init_ui(self):
         self.setStyleSheet(f"background-color: {COLOR_FONDO_APP};")
@@ -319,6 +324,18 @@ class CalculadoraMatricesAvanzada(QWidget):
         lbl_r_title = QLabel("Vector Solución (x) / Resultado:", box_res)
         lbl_r_title.setStyleSheet(f"color: {COLOR_TEXTO_MAIN}; font-size: 14px; font-weight: 800; border: none;")
 
+        fila_formato = QHBoxLayout()
+        lbl_formato = QLabel("Formato de respuesta:", box_res)
+        lbl_formato.setStyleSheet(f"color:{COLOR_AZUL_MEDIO};font-size:12px;font-weight:700;border:none;")
+        self.chk_decimal = QCheckBox("Mostrar como decimal", box_res)
+        self.chk_decimal.setChecked(False)
+        self.chk_decimal.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.chk_decimal.setStyleSheet(f"QCheckBox{{color:{COLOR_TEXTO_MAIN};font-size:12px;font-weight:700;}} QCheckBox::indicator{{width:34px;height:18px;border-radius:9px;background:#CBD5E1;}} QCheckBox::indicator:checked{{background:#38A169;}}")
+        self.chk_decimal.toggled.connect(self.actualizar_presentacion_resultado)
+        fila_formato.addWidget(lbl_formato)
+        fila_formato.addStretch()
+        fila_formato.addWidget(self.chk_decimal)
+
         self.tabla_res = QTableWidget(box_res)
         self.tabla_res.setStyleSheet(style_tabla)
 
@@ -337,6 +354,7 @@ class CalculadoraMatricesAvanzada(QWidget):
         """)
 
         lay_r.addWidget(lbl_r_title)
+        lay_r.addLayout(fila_formato)
         lay_r.addWidget(self.tabla_res, 1)
         lay_r.addWidget(self.lbl_res_texto)
 
@@ -394,6 +412,8 @@ class CalculadoraMatricesAvanzada(QWidget):
         self.tablas = [self.tabla_A, self.tabla_B]
 
     def limpiar_resultados(self):
+        self.ultimo_resultado = None
+        self.ultima_clasificacion = ""
         self.tabla_res.clear()
         self.tabla_res.setRowCount(0)
         self.tabla_res.setColumnCount(0)
@@ -416,29 +436,22 @@ class CalculadoraMatricesAvanzada(QWidget):
             for j in range(tabla.columnCount()):
                 item = tabla.item(i, j)
                 texto = item.text().strip() if item else ""
-                val = float(texto.replace(",", ".")) if texto else 0.0
+                try:
+                    val = MatrizModel.parsear_numero(texto)
+                except ValueError as exc:
+                    raise ValueError(f"Fila {i + 1}, columna {j + 1}: {exc}") from exc
                 fila.append(val)
             matriz.append(fila)
         return matriz
 
     def formatear_a_fraccion(self, valor):
-        if hasattr(valor, "numerator") and hasattr(valor, "denominator"):
-            if valor.denominator == 1:
-                return str(valor.numerator)
-            return f"{valor.numerator}/{valor.denominator}"
-        
-        if isinstance(valor, float):
-            if valor.is_integer():
-                return str(int(valor))
-            frac = Fraction(valor).limit_denominator(1000)
-            if frac.denominator == 1:
-                return str(frac.numerator)
-            return f"{frac.numerator}/{frac.denominator}"
-            
-        return str(valor)
+        formato = "decimal" if self.chk_decimal.isChecked() else "fraccion"
+        return MatrizModel.formatear_numero(valor, formato, decimales=8)
 
     def mostrar_resultado_doble(self, matriz_res, clasificacion=""):
-        """Renderiza la solución de forma matricial Y SIEMPRE muestra la ecuación vectorial/texto."""
+        """Renderiza la solución en fracción o decimal, sin alterar su precisión."""
+        self.ultimo_resultado = matriz_res
+        self.ultima_clasificacion = clasificacion
         self.tabla_res.clear()
 
         # CASO 1: Cadena de texto directa (sistema sin solución o mensaje paramétrico)
@@ -498,6 +511,10 @@ class CalculadoraMatricesAvanzada(QWidget):
             f"<b>Ecuación(es):</b><br>{str_ecuaciones}<br><br>"
             f"<b>Vector Solución:</b> X = [{str_vector}]ᵀ"
         )
+
+    def actualizar_presentacion_resultado(self, _como_decimal):
+        if self.ultimo_resultado is not None:
+            self.mostrar_resultado_doble(self.ultimo_resultado, self.ultima_clasificacion)
 
     def formatear_reporte_html(self, metodo, clasificacion, pasos, verificacion):
         html = []

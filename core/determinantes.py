@@ -45,7 +45,7 @@ class CalculadoraDeterminantes:
         if n == 2:
             return (matriz[0][0] * matriz[1][1]) - (matriz[0][1] * matriz[1][0])
         
-        det = 0.0
+        det = 0
         for j in range(n):
             signo = 1 if j % 2 == 0 else -1
             sub = cls.obtener_submatriz(matriz, 0, j)
@@ -93,7 +93,7 @@ class CalculadoraDeterminantes:
             "\nFórmula: det(A) = a₁₁·C₁₁ + a₁₂·C₁₂ + ... + a₁ₙ·C₁ₙ\n"
         ]
 
-        det_total = 0.0
+        det_total = 0
 
         for j in range(n):
             val = matriz[0][j]
@@ -133,13 +133,13 @@ class CalculadoraDeterminantes:
 
     @classmethod
     def determinante_sarrus(cls, matriz):
-        """Calcula el determinante mediante la Regla de Sarrus (Para 2x2, 3x3 y 4x4)."""
+        """Calcula el determinante por Sarrus únicamente para matrices 2x2 o 3x3."""
         n = len(matriz)
 
-        if n > 4:
+        if n > 3:
             raise ValueError(
-                f"El método Sarrus en BelugaCalc está limitado a máximo 4x4. "
-                f"Para una matriz {n}x{n}, debes utilizar Eliminación Gaussiana o Cofactores."
+                "La regla de Sarrus solo es válida para matrices 3×3 (y el caso directo 2×2). "
+                "Para matrices de orden 4 o superior utiliza Cofactores o Eliminación Gaussiana."
             )
 
         if n == 2:
@@ -191,135 +191,7 @@ class CalculadoraDeterminantes:
             ]
             return det, "\n".join(pasos)
 
-        # CASO 4x4 (Extensión de Sarrus copiando las primeras 3 filas)
-        # Matriz ampliada
-        matriz_ext_4x4 = matriz + [matriz[0], matriz[1], matriz[2]]
-
-        # Diagonales Principales (4 de longitud 4)
-        p1 = matriz_ext_4x4[0][0] * matriz_ext_4x4[1][1] * matriz_ext_4x4[2][2] * matriz_ext_4x4[3][3]
-        p2 = matriz_ext_4x4[1][0] * matriz_ext_4x4[2][1] * matriz_ext_4x4[3][2] * matriz_ext_4x4[4][3]
-        p3 = matriz_ext_4x4[2][0] * matriz_ext_4x4[3][1] * matriz_ext_4x4[4][2] * matriz_ext_4x4[5][3]
-        p4 = matriz_ext_4x4[3][0] * matriz_ext_4x4[4][1] * matriz_ext_4x4[5][2] * matriz_ext_4x4[6][3]
-        suma_pos = p1 + p2 + p3 + p4
-
-        # Diagonales Secundarias (4 de longitud 4)
-        s1 = matriz_ext_4x4[0][3] * matriz_ext_4x4[1][2] * matriz_ext_4x4[2][1] * matriz_ext_4x4[3][0]
-        s2 = matriz_ext_4x4[1][3] * matriz_ext_4x4[2][2] * matriz_ext_4x4[3][1] * matriz_ext_4x4[4][0]
-        s3 = matriz_ext_4x4[2][3] * matriz_ext_4x4[3][2] * matriz_ext_4x4[4][1] * matriz_ext_4x4[5][0]
-        s4 = matriz_ext_4x4[3][3] * matriz_ext_4x4[4][2] * matriz_ext_4x4[5][1] * matriz_ext_4x4[6][0]
-        suma_neg = s1 + s2 + s3 + s4
-
-        det = suma_pos - suma_neg
-
-        lineas_ext = [renderizar_matriz_texto(matriz, "Matriz Original 4x4"), "  ├─────────────┤ (Filas ampliadas R1-R3)"]
-        for row in [matriz[0], matriz[1], matriz[2]]:
-            lineas_ext.append("  │ " + "  ".join(f"{x:g}".rjust(3) for x in row) + " │")
-
-        pasos = [
-            "==========================================================",
-            " MÉTODO DE SARRUS EXTENDIDO (Matriz 4x4)",
-            "==========================================================\n",
-            "\n".join(lineas_ext),
-            "\n PASO 1: Sumar las 4 diagonales principales (↘)",
-            f"  • Diag 1 = {p1:g}",
-            f"  • Diag 2 = {p2:g}",
-            f"  • Diag 3 = {p3:g}",
-            f"  • Diag 4 = {p4:g}",
-            f"   Suma Principales = {suma_pos:g}",
-            "\n PASO 2: Sumar las 4 diagonales secundarias (↙)",
-            f"  • Diag 1 = {s1:g}",
-            f"  • Diag 2 = {s2:g}",
-            f"  • Diag 3 = {s3:g}",
-            f"  • Diag 4 = {s4:g}",
-            f"   Suma Secundarias = {suma_neg:g}",
-            "\n PASO 3: Restar Suma Principales − Suma Secundarias",
-            f"  • det(A) = ({suma_pos:g}) − ({suma_neg:g}) = {det:g}\n",
-            "   NOTA PEDAGÓGICA: Sarrus extendido en 4x4 es un esquema visual.",
-            "  Para análisis formal estricto, se recomienda usar Cofactores o Gauss.\n",
-            "==========================================================",
-            f" RESULTADO ESTIMADO: det(A) = {det:g}",
-            "=========================================================="
-        ]
-
-        return det, "\n".join(pasos)
-    @staticmethod
-    def determinante_gauss(matriz):
-        """Genera la explicación por Eliminación Gaussiana mostrando cada matriz resultante."""
-        n = len(matriz)
-        A = [[Fraction(val).limit_denominator() for val in fila] for fila in matriz]
-
-        pasos = [
-            "==========================================================",
-            " ELIMINACIÓN GAUSSIANA (Forma Triangular Superior)",
-            "==========================================================\n",
-            "Objetivo: Convertir los elementos debajo de la diagonal en cero.",
-            "Cada cambio en la matriz se muestra a continuación:\n",
-            renderizar_matriz_texto([[float(x) for x in f] for f in A], "Matriz Inicial A"),
-            "\n" + "=" * 58
-        ]
-
-        det_mult = Fraction(1, 1)
-        paso_num = 1
-
-        for i in range(n):
-            if A[i][i] == 0:
-                swap_idx = -1
-                for k in range(i + 1, n):
-                    if A[k][i] != 0:
-                        swap_idx = k
-                        break
-
-                if swap_idx == -1:
-                    pasos.append(f"\n PASO {paso_num}: La columna {i+1} no tiene pivote no nulo.")
-                    pasos.append("   det(A) = 0")
-                    return 0.0, "\n".join(pasos)
-
-                A[i], A[swap_idx] = A[swap_idx], A[i]
-                det_mult *= -1
-                pasos.append(f"\n PASO {paso_num}: Intercambiar Fila {i+1} ↔ Fila {swap_idx+1}")
-                pasos.append("    Regla: Intercambiar dos filas multiplica det por -1.\n")
-                pasos.append(renderizar_matriz_texto([[float(x) for x in f] for f in A], "Matriz resultante"))
-                paso_num += 1
-
-            pivote = A[i][i]
-            for k in range(i + 1, n):
-                if A[k][i] != 0:
-                    factor = A[k][i] / pivote
-                    for j in range(i, n):
-                        A[k][j] -= factor * A[i][j]
-
-                    valor_factor = float(factor)
-                    pasos.append(f"\n PASO {paso_num}: Hacer 0 el elemento A[{k+1}][{i+1}]")
-                    pasos.append(f"  • Operación: Fila {k+1} = Fila {k+1} − ({valor_factor:g}) × Fila {i+1}\n")
-                    pasos.append(renderizar_matriz_texto([[float(x) for x in f] for f in A], "Estado actual de la matriz"))
-                    paso_num += 1
-
-        diag_prod = Fraction(1, 1)
-        elementos_diag = []
-        for i in range(n):
-            diag_prod *= A[i][i]
-            elementos_diag.append(f"{float(A[i][i]):g}")
-
-        det_final = det_mult * diag_prod
-
-        pasos.append("\n==========================================================")
-        pasos.append("PASO FINAL: MATRIZ TRIANGULAR ALCANZADA")
-        pasos.append("==========================================================\n")
-        pasos.append(renderizar_matriz_texto([[float(x) for x in f] for f in A], "Matriz Triangular Superior"))
-        pasos.append("\n1. Producto de la diagonal principal:")
-        pasos.append(f"   {' × '.join(elementos_diag)} = {float(diag_prod):g}")
-
-        if det_mult != 1:
-            pasos.append("\n2. Ajuste de signo por intercambios de fila:")
-            pasos.append(f"   ({float(diag_prod):g}) × ({float(det_mult):g}) = {float(det_final):g}")
-
-        pasos.append("==========================================================")
-        pasos.append(f" RESULTADO FINAL: det(A) = {float(det_final):g}")
-        pasos.append("==========================================================")
-
-        return float(det_final), "\n".join(pasos)
-
-    
+        raise ValueError("La regla de Sarrus no se define para matrices de orden 4 o superior.")
 
     @classmethod
     def regla_cramer(cls, matriz_A, vector_b):

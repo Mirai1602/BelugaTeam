@@ -15,6 +15,8 @@ from ui.newton_raphson_window import NewtonRaphsonWindow
 from ui.secante_window import SecanteWindow
 
 
+from ui.exportador_pdf import instalar_boton_exportar
+
 class MetodosAbiertosWindow(QWidget):
 
     def __init__(self, parent=None):
