@@ -6,11 +6,10 @@ import sympy as sp
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
+    QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QLineEdit, QPushButton, QDoubleSpinBox,
     QSpinBox, QFrame, QTableWidget, QTableWidgetItem,
     QTextEdit, QMessageBox, QHeaderView, QSplitter,
-    QScrollArea
 )
 
 from matplotlib.backends.backend_qtagg import (
@@ -19,7 +18,10 @@ from matplotlib.backends.backend_qtagg import (
 from matplotlib.figure import Figure
 
 from core.biseccion import preparar_funcion, verificar_continuidad
+from core.expresiones import buscar_intervalos
 from core.regula_falsi import resolver_regula_falsi
+from ui.scroll_utils import instalar_scroll_vertical
+from ui.teclado_matematico import crear_teclado_matematico
 
 
 # ==================================================
@@ -168,6 +170,8 @@ def formato_matematico(simbolica):
 # VENTANA PRINCIPAL
 # ==================================================
 
+from ui.exportador_pdf import instalar_boton_exportar
+
 class RegulaFalsiWindow(QWidget):
 
     def __init__(self, parent=None):
@@ -179,12 +183,16 @@ class RegulaFalsiWindow(QWidget):
 
         self._funcion_graficada = None
         self._intervalo_verificado = None
+        self._intervalos_detectados = []
+        self._indice_intervalo = -1
 
         self._crear_interfaz()
+        instalar_boton_exportar(self, "Regula Falsi")
 
     def _crear_interfaz(self):
 
-        principal = QVBoxLayout(self)
+        contenido_principal = QWidget()
+        principal = QVBoxLayout(contenido_principal)
         principal.setContentsMargins(18, 14, 18, 14)
         principal.setSpacing(9)
 
@@ -224,6 +232,7 @@ class RegulaFalsiWindow(QWidget):
         self.txt_funcion.setPlaceholderText(
             "Ejemplo: x³ − x − 2"
         )
+        self.txt_funcion.textChanged.connect(self._invalidar_intervalos)
 
         self.txt_a = QLineEdit()
         self.txt_a.setPlaceholderText("A")
@@ -273,87 +282,10 @@ class RegulaFalsiWindow(QWidget):
 
         principal.addWidget(tarjeta)
 
-        # ------------------------------------------
-        # TECLADO MATEMÁTICO
-        # ------------------------------------------
+        # Editor matemático común (mismo componente en los cuatro métodos).
+        self.teclado_matematico = crear_teclado_matematico(self.txt_funcion)
+        principal.addWidget(self.teclado_matematico)
 
-        self.btn_teclado = QPushButton(
-            "Mostrar teclado matemático"
-        )
-
-        self.btn_teclado.setStyleSheet(
-            "QPushButton {"
-            "background:#E0F2FE;"
-            "color:#04335A;"
-            "border:1px solid #C4D4E6;"
-            "border-radius:8px;"
-            "padding:8px;"
-            "font-weight:700;"
-            "}"
-        )
-
-        principal.addWidget(self.btn_teclado)
-
-        self.panel_teclado = QFrame()
-        self.panel_teclado.setStyleSheet(
-            "QFrame {background:white;"
-            "border:1px solid #C4D4E6;"
-            "border-radius:10px;}"
-        )
-
-        teclado = QGridLayout(self.panel_teclado)
-        teclado.setSpacing(5)
-
-        teclas = [
-            ("7", "7"), ("8", "8"), ("9", "9"),
-            ("÷", "÷"), ("x²", "²"), ("x³", "³"),
-
-            ("4", "4"), ("5", "5"), ("6", "6"),
-            ("×", "×"), ("sen", "sen("),
-            ("cos", "cos("),
-
-            ("1", "1"), ("2", "2"), ("3", "3"),
-            ("−", "−"), ("tan", "tan("),
-            ("√", "√("),
-
-            ("0", "0"), (".", "."), ("x", "x"),
-            ("+", "+"), ("(", "("), (")", ")"),
-
-            ("π", "π"), ("^", "^"), ("ln", "ln("),
-            ("⁴", "⁴"), ("⌫", "BORRAR"),
-            ("C", "LIMPIAR")
-        ]
-
-        for i, (nombre, valor) in enumerate(teclas):
-
-            boton = QPushButton(nombre)
-            boton.setMinimumHeight(30)
-
-            boton.setStyleSheet(
-                "QPushButton {background:#F0F7FF;"
-                "color:#04335A;"
-                "border:1px solid #C4D4E6;"
-                "border-radius:6px;"
-                "font-weight:700;padding:5px;}"
-                "QPushButton:hover {background:#BAE6FD;}"
-            )
-
-            boton.clicked.connect(
-                lambda _, v=valor: self.insertar_tecla(v)
-            )
-
-            teclado.addWidget(
-                boton,
-                i // 6,
-                i % 6
-            )
-
-        self.panel_teclado.hide()
-        principal.addWidget(self.panel_teclado)
-
-        self.btn_teclado.clicked.connect(
-            self.alternar_teclado
-        )
 
         # ------------------------------------------
         # BOTONES
@@ -397,6 +329,21 @@ class RegulaFalsiWindow(QWidget):
             "border-radius:9px;padding:9px 13px;}"
         )
 
+        self.btn_intervalo_anterior = QPushButton("◀")
+        self.btn_intervalo_siguiente = QPushButton("▶")
+        self.lbl_selector_intervalo = QLabel("Sin intervalos")
+        for nav in (self.btn_intervalo_anterior, self.btn_intervalo_siguiente):
+            nav.setCursor(Qt.CursorShape.PointingHandCursor)
+            nav.setFixedWidth(38)
+            nav.setStyleSheet("QPushButton{background:#DCEAF5;color:#04335A;border:1px solid #B8CCDE;border-radius:7px;padding:7px;font-weight:900;} QPushButton:disabled{color:#94A3B8;background:#F1F5F9;}")
+        self.lbl_selector_intervalo.setStyleSheet("color:#04335A;font-weight:700;padding:4px;")
+        self.btn_intervalo_anterior.clicked.connect(lambda: self.seleccionar_intervalo(-1))
+        self.btn_intervalo_siguiente.clicked.connect(lambda: self.seleccionar_intervalo(1))
+        self.btn_intervalo_anterior.setEnabled(False)
+        self.btn_intervalo_siguiente.setEnabled(False)
+        acciones.addWidget(self.btn_intervalo_anterior)
+        acciones.addWidget(self.lbl_selector_intervalo)
+        acciones.addWidget(self.btn_intervalo_siguiente)
         acciones.addStretch()
         principal.addLayout(acciones)
 
@@ -429,17 +376,10 @@ class RegulaFalsiWindow(QWidget):
         )
 
         # ------------------------------------------
-        # ÁREA DE RESULTADOS CON DESPLAZAMIENTO
+        # RESULTADOS (comparten el scroll general de la ventana)
         # ------------------------------------------
 
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(
-            QFrame.Shape.NoFrame
-        )
-
-        contenido = QWidget()
-        resultados = QVBoxLayout(contenido)
+        resultados = principal
         resultados.setSpacing(12)
 
         # ------------------------------------------
@@ -570,6 +510,8 @@ class RegulaFalsiWindow(QWidget):
         self.spin_vista_max.setRange(-1e9, 1e9)
         self.spin_vista_max.setDecimals(4)
         self.spin_vista_max.setValue(5.0)
+        self.spin_vista_min.valueChanged.connect(self._invalidar_intervalos)
+        self.spin_vista_max.valueChanged.connect(self._invalidar_intervalos)
 
         rango.addWidget(self.spin_vista_max)
         rango.addStretch()
@@ -594,22 +536,12 @@ class RegulaFalsiWindow(QWidget):
         lg.addWidget(self.canvas)
         resultados.addWidget(frame_graf)
 
-        scroll.setWidget(contenido)
-        principal.addWidget(scroll, 1)
+        # Un solo scroll para entradas, teclado, tabla, bitácora y gráfica.
+        instalar_scroll_vertical(self, contenido_principal)
 
     # ==================================================
     # TECLADO
     # ==================================================
-
-    def alternar_teclado(self):
-        visible = not self.panel_teclado.isVisible()
-        self.panel_teclado.setVisible(visible)
-
-        self.btn_teclado.setText(
-            "Ocultar teclado matemático"
-            if visible
-            else "Mostrar teclado matemático"
-        )
 
     def insertar_tecla(self, valor):
         campo = self.txt_funcion
@@ -630,9 +562,7 @@ class RegulaFalsiWindow(QWidget):
     # ==================================================
 
     def _leer_funcion(self):
-        expresion = normalizar_expresion(
-            self.txt_funcion.text()
-        )
+        expresion = self.txt_funcion.text().strip()
         simbolica, f = preparar_funcion(expresion)
         return expresion, simbolica, f
 
@@ -711,15 +641,73 @@ class RegulaFalsiWindow(QWidget):
             self.tabla.setRowCount(0)
             self.bitacora.clear()
 
-            self._actualizar_estado(
-                "Gráfica lista. Observa la función "
-                "y selecciona A y B."
-            )
+            candidatos = buscar_intervalos(expresion, x_min, x_max)
+            validos = []
+            for candidato in candidatos:
+                try:
+                    verificar_continuidad(simbolica, candidato["a"], candidato["b"])
+                    validos.append(candidato)
+                except ValueError:
+                    continue
+            self._intervalos_detectados = validos
+            self._indice_intervalo = 0 if validos else -1
+            self._actualizar_selector_intervalos()
+            if validos:
+                elegido = validos[0]
+                self.txt_a.setText(f"{elegido['a']:.12g}")
+                self.txt_b.setText(f"{elegido['b']:.12g}")
+                self._actualizar_estado(
+                    f"Gráfica lista. Se detectaron {len(validos)} intervalo(s) candidato(s). "
+                    f"Se seleccionó [{elegido['a']:.8g}, {elegido['b']:.8g}]. "
+                    "Puedes elegir otro intervalo antes de calcular."
+                )
+            else:
+                self._actualizar_estado(
+                    "Gráfica lista, pero no se encontró un intervalo válido en el rango visible. "
+                    "Amplía el rango o revisa el dominio."
+                )
 
         except Exception as exc:
             QMessageBox.warning(
                 self, "No se pudo graficar", str(exc)
             )
+
+    def _invalidar_intervalos(self, *_):
+        if not hasattr(self, "_intervalos_detectados"):
+            return
+        self._intervalos_detectados = []
+        self._indice_intervalo = -1
+        self._intervalo_verificado = None
+        self._funcion_graficada = None
+        if hasattr(self, "btn_intervalo_anterior"):
+            self._actualizar_selector_intervalos()
+
+    def _actualizar_selector_intervalos(self):
+        total = len(self._intervalos_detectados)
+        if total == 0 or self._indice_intervalo < 0:
+            self.lbl_selector_intervalo.setText("Sin intervalos")
+            self.btn_intervalo_anterior.setEnabled(False)
+            self.btn_intervalo_siguiente.setEnabled(False)
+            return
+        self.lbl_selector_intervalo.setText(f"Intervalo {self._indice_intervalo + 1} de {total}")
+        self.btn_intervalo_anterior.setEnabled(self._indice_intervalo > 0)
+        self.btn_intervalo_siguiente.setEnabled(self._indice_intervalo < total - 1)
+
+    def seleccionar_intervalo(self, desplazamiento):
+        if not self._intervalos_detectados:
+            return
+        nuevo = self._indice_intervalo + desplazamiento
+        if not 0 <= nuevo < len(self._intervalos_detectados):
+            return
+        self._indice_intervalo = nuevo
+        elegido = self._intervalos_detectados[nuevo]
+        self.txt_a.setText(f"{elegido['a']:.12g}")
+        self.txt_b.setText(f"{elegido['b']:.12g}")
+        self._intervalo_verificado = None
+        self._actualizar_selector_intervalos()
+        expresion, simbolica, _ = self._leer_funcion()
+        self._dibujar_grafica(simbolica, self.spin_vista_min.value(), self.spin_vista_max.value(), intervalo_inicial=(elegido["a"], elegido["b"]))
+        self._actualizar_estado(f"Seleccionado intervalo {nuevo + 1} de {len(self._intervalos_detectados)}: [{elegido['a']:.10g}, {elegido['b']:.10g}]. Verifica el intervalo antes de calcular.")
 
     # ==================================================
     # VERIFICAR INTERVALO
@@ -1145,6 +1133,9 @@ class RegulaFalsiWindow(QWidget):
 
         self._funcion_graficada = None
         self._intervalo_verificado = None
+        self._intervalos_detectados = []
+        self._indice_intervalo = -1
+        self._actualizar_selector_intervalos()
 
         self.ax.clear()
         self.ax.grid(True, alpha=0.25)

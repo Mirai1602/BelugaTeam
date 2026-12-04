@@ -1,8 +1,9 @@
 import os
+from fractions import Fraction
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QSpinBox,
     QPushButton, QTableWidget, QTableWidgetItem, QMessageBox,
-    QTextEdit, QComboBox, QScrollArea, QFrame, QGraphicsDropShadowEffect
+    QTextEdit, QComboBox, QScrollArea, QFrame, QGraphicsDropShadowEffect, QLineEdit, QCheckBox
 )
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor
@@ -19,12 +20,15 @@ COLOR_CELESTE_HIELO = "#9ABCE0"
 COLOR_AZUL_CLARO = "#C4D4E6"
 
 
+from ui.exportador_pdf import instalar_boton_exportar
+
 class TarjetaMatriz(QFrame):
     """Tarjeta de Matriz con controles inline ‹ / › para Filas y Columnas."""
     def __init__(self, numero, tabla, parent=None):
         super().__init__(parent)
         self.numero = numero
         self.tabla = tabla
+        self.activa = True
         self.init_ui()
 
     def init_ui(self):
@@ -133,6 +137,32 @@ class TarjetaMatriz(QFrame):
         self.spin_cols.valueChanged.connect(self.actualizar_dimensiones)
 
         header.addWidget(self.lbl_titulo)
+
+        # Activar/inactivar esta matriz sin eliminar sus datos.
+        self.btn_estado = QPushButton("Activa", self)
+        self.btn_estado.setCheckable(True)
+        self.btn_estado.setChecked(False)
+        self.btn_estado.setToolTip("Desactiva esta matriz temporalmente; sus datos se conservarán.")
+        self.btn_estado.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_estado.setFixedSize(68, 26)
+        self.btn_estado.setStyleSheet(f"""
+            QPushButton {{ background: #E8F7EF; color: #167348; border: 1px solid #A7DCC0;
+                          border-radius: 7px; font-size: 11px; font-weight: 800; }}
+            QPushButton:checked {{ background: #F1F5F9; color: #64748B; border-color: #CBD5E1; }}
+            QPushButton:hover {{ border: 1px solid {COLOR_AZUL_MEDIO}; }}
+        """)
+        self.btn_estado.toggled.connect(self.cambiar_estado)
+        header.addWidget(self.btn_estado)
+
+        lbl_factor = QLabel("k:", self)
+        lbl_factor.setToolTip("Escalar aplicado a esta matriz antes de evaluar la expresión")
+        lbl_factor.setStyleSheet(f"color:{COLOR_AZUL_MEDIO};font-size:12px;font-weight:800;border:none;")
+        self.txt_factor = QLineEdit("1", self)
+        self.txt_factor.setFixedSize(48, 26)
+        self.txt_factor.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.txt_factor.setStyleSheet(f"QLineEdit{{background:#F8FAFC;border:1px solid {COLOR_AZUL_CLARO};border-radius:6px;color:{COLOR_TEXTO_MAIN};font-weight:700;}}")
+        header.addWidget(lbl_factor)
+        header.addWidget(self.txt_factor)
         header.addStretch()
         header.addWidget(lbl_f)
         header.addWidget(btn_f_menos)
@@ -173,6 +203,30 @@ class TarjetaMatriz(QFrame):
         layout.addLayout(header)
         layout.addWidget(self.tabla)
 
+    def cambiar_estado(self, inactiva):
+        self.activa = not inactiva
+        self.btn_estado.setText("Inactiva" if inactiva else "Activa")
+        self.btn_estado.setToolTip(
+            "Esta matriz no participará en la operación. Sus datos se conservarán."
+            if inactiva else
+            "Esta matriz participará en la operación."
+        )
+        self.tabla.setEnabled(self.activa)
+        self.txt_factor.setEnabled(self.activa)
+        self.spin_filas.setEnabled(self.activa)
+        self.spin_cols.setEnabled(self.activa)
+        self.setStyleSheet(f"""
+            TarjetaMatriz {{
+                background-color: {COLOR_TARJETA_BG if self.activa else '#F1F5F9'};
+                border-radius: 20px;
+                border: 1px solid {COLOR_AZUL_CLARO if self.activa else '#CBD5E1'};
+            }}
+        """)
+        self.lbl_titulo.setStyleSheet(
+            f"color: {COLOR_TEXTO_MAIN if self.activa else '#94A3B8'}; "
+            "font-size: 16px; font-weight: 800; border: none;"
+        )
+
     def actualizar_dimensiones(self):
         f = self.spin_filas.value()
         c = self.spin_cols.value()
@@ -195,7 +249,9 @@ class CalculadoraMatrices(QWidget):
         self.tablas = []
         self.operadores = []
         self.tarjetas = []
+        self.ultimo_resultado = None
         self.init_ui()
+        instalar_boton_exportar(self, "Calculadora Básica")
 
     def init_ui(self):
         self.setStyleSheet(f"background-color: {COLOR_FONDO_APP};")
@@ -398,6 +454,19 @@ class CalculadoraMatrices(QWidget):
         lbl_r_title = QLabel("Resultado:", box_res)
         lbl_r_title.setStyleSheet(f"color: {COLOR_TEXTO_MAIN}; font-size: 14px; font-weight: 800; border: none;")
 
+        # Selector de presentación: no modifica los cálculos, solo el formato visible.
+        fila_formato = QHBoxLayout()
+        lbl_formato = QLabel("Formato de respuesta:", box_res)
+        lbl_formato.setStyleSheet(f"color:{COLOR_AZUL_MEDIO};font-size:12px;font-weight:700;border:none;")
+        self.chk_decimal = QCheckBox("Mostrar como decimal", box_res)
+        self.chk_decimal.setChecked(False)  # Por defecto se conserva la forma fraccionaria exacta.
+        self.chk_decimal.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.chk_decimal.setStyleSheet(f"QCheckBox{{color:{COLOR_TEXTO_MAIN};font-size:12px;font-weight:700;}} QCheckBox::indicator{{width:34px;height:18px;border-radius:9px;background:#CBD5E1;}} QCheckBox::indicator:checked{{background:#38A169;}}")
+        self.chk_decimal.toggled.connect(self.actualizar_presentacion_resultado)
+        fila_formato.addWidget(lbl_formato)
+        fila_formato.addStretch()
+        fila_formato.addWidget(self.chk_decimal)
+
         self.tabla_res = QTableWidget()
         self.tabla_res.setStyleSheet(f"""
             QTableWidget {{
@@ -431,6 +500,7 @@ class CalculadoraMatrices(QWidget):
         """)
 
         lay_r.addWidget(lbl_r_title)
+        lay_r.addLayout(fila_formato)
         lay_r.addWidget(self.tabla_res)
         lay_r.addWidget(self.lbl_expresion_res)
 
@@ -567,10 +637,35 @@ class CalculadoraMatrices(QWidget):
         self.tabla_res.setColumnCount(0)
 
     def limpiar_tablas(self):
+        self.ultimo_resultado = None
         for tabla in self.tablas + [self.tabla_res]:
             tabla.clearContents()
+        for tarjeta in self.tarjetas:
+            tarjeta.txt_factor.setText("1")
         self.txt_bitacora.clear()
         self.lbl_expresion_res.setText("Expresión de Resultado:\n—")
+
+    @staticmethod
+    def parsear_numero_matriz(texto):
+        """Acepta enteros, decimales y fracciones; siempre devuelve valor exacto."""
+        texto = str(texto).strip().replace(",", ".")
+        if not texto:
+            return Fraction(0)
+        try:
+            valor = Fraction(texto)
+        except (ValueError, ZeroDivisionError) as exc:
+            raise ValueError(
+                f"El valor '{texto}' no es válido. Usa enteros (3), decimales (0.75) "
+                "o fracciones (3/4). No se permite dividir entre cero."
+            ) from exc
+        return valor
+
+    @staticmethod
+    def formatear_valor_matriz(valor, como_decimal=False, decimales=8):
+        """Formatea sin alterar el valor exacto almacenado."""
+        return MatrizModel.formatear_numero(
+            valor, "decimal" if como_decimal else "fraccion", decimales
+        )
 
     def leer_matriz(self, tabla):
         matriz = []
@@ -579,11 +674,15 @@ class CalculadoraMatrices(QWidget):
             for j in range(tabla.columnCount()):
                 item = tabla.item(i, j)
                 texto = item.text().strip() if item else ""
-                fila.append(float(texto) if texto else 0.0)
+                try:
+                    fila.append(self.parsear_numero_matriz(texto))
+                except ValueError as exc:
+                    raise ValueError(f"Matriz {self.tablas.index(tabla) + 1}, fila {i + 1}, columna {j + 1}: {exc}") from exc
             matriz.append(fila)
         return matriz
 
     def mostrar_resultado(self, matriz_res):
+        self.ultimo_resultado = matriz_res
         self.tabla_res.clear()
 
         if isinstance(matriz_res, str):
@@ -605,11 +704,12 @@ class CalculadoraMatrices(QWidget):
         for i in range(filas):
             for j in range(columnas):
                 valor = matriz_res[i][j]
-                if isinstance(valor, float) and valor.is_integer():
-                    texto = str(int(valor))
-                else:
-                    texto = str(round(float(valor), 4))
+                texto = self.formatear_valor_matriz(valor, self.chk_decimal.isChecked())
                 self.tabla_res.setItem(i, j, QTableWidgetItem(texto))
+
+    def actualizar_presentacion_resultado(self, como_decimal):
+        if self.ultimo_resultado is not None:
+            self.mostrar_resultado(self.ultimo_resultado)
 
     def validar_dimensiones(self, izquierda, derecha, operador):
         filas_i, columnas_i = len(izquierda), len(izquierda[0])
@@ -648,14 +748,14 @@ class CalculadoraMatrices(QWidget):
             max_len = 0
             for i in range(len(matriz)):
                 val = matriz[i][j]
-                txt = f"{int(val)}" if isinstance(val, float) and val.is_integer() else f"{val:.2f}"
+                txt = self.formatear_valor_matriz(val, self.chk_decimal.isChecked())
                 max_len = max(max_len, len(txt))
             anchos.append(max_len)
 
         for fila in matriz:
             elementos = []
             for j, val in enumerate(fila):
-                txt = f"{int(val)}" if isinstance(val, float) and val.is_integer() else f"{val:.2f}"
+                txt = self.formatear_valor_matriz(val, self.chk_decimal.isChecked())
                 elementos.append(txt.rjust(anchos[j]))
             contenido = "   ".join(elementos)
             html.append(f"[  {contenido}  ]")
@@ -678,8 +778,11 @@ class CalculadoraMatrices(QWidget):
                 for j in range(len(derecha[0])):
                     terminos = []
                     for k in range(len(izquierda[0])):
-                        terminos.append(f"({izquierda[i][k]})({derecha[k][j]})")
-                    html.append(f"Resultado[{i + 1},{j + 1}] = " + " + ".join(terminos) + f" = {resultado[i][j]}")
+                        a_txt = self.formatear_valor_matriz(izquierda[i][k], self.chk_decimal.isChecked())
+                        b_txt = self.formatear_valor_matriz(derecha[k][j], self.chk_decimal.isChecked())
+                        terminos.append(f"({a_txt})({b_txt})")
+                    res_txt = self.formatear_valor_matriz(resultado[i][j], self.chk_decimal.isChecked())
+                    html.append(f"Resultado[{i + 1},{j + 1}] = " + " + ".join(terminos) + f" = {res_txt}")
             html.append("</pre>")
 
         html.append(self.matriz_a_html(izquierda, texto_izq))
@@ -689,22 +792,46 @@ class CalculadoraMatrices(QWidget):
 
     def ejecutar_expresion(self):
         try:
-            matrices = [self.leer_matriz(tabla) for tabla in self.tablas]
-            operadores = [combo.currentText() for combo in self.operadores]
+            # Solo participan las matrices activas. Las inactivas conservan sus datos
+            # y pueden reactivarse sin tener que volver a introducirlos.
+            indices_activos = [i for i, tarjeta in enumerate(self.tarjetas) if tarjeta.activa]
+            if len(indices_activos) < 2:
+                raise ValueError("Activa al menos dos matrices para realizar una operación.")
 
-            if len(matrices) < 2:
-                raise ValueError("Se necesitan al menos dos matrices.")
+            matrices = []
+            factores = []
+            nombres = []
+            for indice in indices_activos:
+                tarjeta = self.tarjetas[indice]
+                matriz = self.leer_matriz(self.tablas[indice])
+                try:
+                    factor = Fraction(tarjeta.txt_factor.text().strip().replace(",", "."))
+                except (ValueError, ZeroDivisionError) as exc:
+                    raise ValueError(
+                        f"El escalar k de la matriz {indice + 1} no es válido. "
+                        "Utiliza un número o fracción, por ejemplo 2, -3 o 1/2."
+                    ) from exc
+                matrices.append(MatrizModel.escalar(matriz, factor))
+                factores.append(factor)
+                nombres.append(f"{factor}·A{indice + 1}" if factor != 1 else f"A{indice + 1}")
+
+            # El operador que aparece inmediatamente antes de cada matriz activa
+            # define la operación con el operando activo anterior. Esto permite,
+            # por ejemplo, operar B con C aunque A esté inactiva.
+            operadores = [
+                self.operadores[indice_derecho - 1].currentText()
+                for indice_derecho in indices_activos[1:]
+            ]
 
             valores = list(matrices)
             ops = list(operadores)
-            nombres = [f"Matriz {i + 1}" for i in range(len(matrices))]
 
             html_pasos = []
             html_pasos.append("<div style='background-color: #04335A; color: #FFFFFF; padding: 8px 12px; border-radius: 10px; font-weight: bold;'>EVALUACIÓN DE LA EXPRESIÓN</div>")
             
             expr_str = " ".join(item for par in zip(nombres, ops + [""]) for item in par if item)
             html_pasos.append(f"<p style='color: #031E36; font-weight: bold; margin: 8px 0 2px 0;'>Expresión: <span style='color: #0284C7;'>{expr_str}</span></p>")
-            html_pasos.append("<p style='color: #64748B; font-size: 11px; margin-bottom: 10px;'><i>Nota: La multiplicación (*) tiene prioridad sobre (+) y (-).</i></p>")
+            html_pasos.append("<p style='color: #64748B; font-size: 11px; margin-bottom: 10px;'><i>Solo participan las matrices activas. Las matrices inactivas se omiten sin borrar sus datos. Los escalares k se aplican antes de evaluar la expresión. La multiplicación (*) tiene prioridad sobre (+) y (-).</i></p>")
 
             while "*" in ops:
                 indice = ops.index("*")

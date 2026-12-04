@@ -1,3 +1,4 @@
+from fractions import Fraction
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QSpinBox, QPushButton,
     QTableWidget, QTableWidgetItem, QTextEdit, QMessageBox, QFrame,
@@ -19,6 +20,8 @@ COLOR_CELESTE_HIELO = "#9ABCE0"
 COLOR_AZUL_CLARO = "#C4D4E6"
 
 
+from ui.exportador_pdf import instalar_boton_exportar
+
 class EcuacionesWindow(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -26,6 +29,7 @@ class EcuacionesWindow(QDialog):
         self.setWindowTitle("BelugaCalc - Ecuaciones Matriciales")
         self.resize(1100, 800)
         self.setup_ui()
+        instalar_boton_exportar(self, "Ecuaciones Matriciales")
         self.generar_tablas()
 
     def setup_ui(self):
@@ -363,7 +367,7 @@ class EcuacionesWindow(QDialog):
             for j in range(tabla.columnCount()):
                 item = tabla.item(i, j)
                 texto = item.text().strip() if item else ""
-                val = float(texto.replace(",", ".")) if texto else 0.0
+                val = Fraction(texto.replace(",", ".")) if texto else Fraction(0)
                 fila.append(val)
             matriz.append(fila)
         return matriz

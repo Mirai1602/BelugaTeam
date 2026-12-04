@@ -19,6 +19,7 @@ from matplotlib.backends.backend_qtagg import (
 from matplotlib.figure import Figure
 
 from core.biseccion import preparar_funcion
+from ui.teclado_matematico import crear_teclado_matematico
 
 
 class BaseMetodoWindow(QWidget):
@@ -143,6 +144,8 @@ class BaseMetodoWindow(QWidget):
             campos.addLayout(grupo, ancho)
 
         principal.addWidget(tarjeta)
+        self.teclado_matematico = crear_teclado_matematico(self.txt_funcion)
+        principal.addWidget(self.teclado_matematico)
 
         # ---------------- BOTONES ----------------
 

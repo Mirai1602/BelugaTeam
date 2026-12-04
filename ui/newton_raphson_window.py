@@ -1,20 +1,27 @@
 import numpy as np
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (QWidget,QVBoxLayout,QHBoxLayout,QLabel,QLineEdit,QPushButton,
-    QDoubleSpinBox,QSpinBox,QFrame,QTableWidget,QTableWidgetItem,QTextEdit,QMessageBox,QHeaderView,QSplitter)
+    QDoubleSpinBox,QSpinBox,QFrame,QTableWidget,QTableWidgetItem,QTextEdit,QMessageBox,QHeaderView,QSplitter,QInputDialog)
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
 from core.biseccion import preparar_funcion
+from core.expresiones import buscar_aproximaciones_iniciales
 from core.newton_raphson import resolver_newton_raphson
+from ui.teclado_matematico import crear_teclado_matematico
+from ui.scroll_utils import instalar_scroll_vertical
+
+from ui.exportador_pdf import instalar_boton_exportar
 
 class NewtonRaphsonWindow(QWidget):
     def __init__(self,parent=None):
         super().__init__(parent)
         self.setStyleSheet('background-color:#F4F8FB;')
         self._crear_interfaz()
+        instalar_boton_exportar(self, "Newton-Raphson")
 
     def _crear_interfaz(self):
-        principal=QVBoxLayout(self)
+        contenido=QWidget()
+        principal=QVBoxLayout(contenido)
         principal.setContentsMargins(20,16,20,16)
         titulo=QLabel('Método Newton-Raphson')
         titulo.setStyleSheet('color:#031E36;font-size:24px;font-weight:900;')
@@ -44,8 +51,11 @@ class NewtonRaphsonWindow(QWidget):
             grupo.addWidget(widget)
             campos.addLayout(grupo,ancho)
         principal.addWidget(tarjeta)
+        # Teclado matemático desplegable para introducir la función.
+        self.teclado_matematico = crear_teclado_matematico(self.txt_funcion)
+        principal.addWidget(self.teclado_matematico)
         acciones=QHBoxLayout()
-        for nombre,accion in [('Graficar función',self.graficar),('Calcular Newton-Raphson',self.calcular),('Limpiar',self.limpiar)]:
+        for nombre,accion in [('Graficar función',self.graficar),('Sugerir X0',self.sugerir_inicial),('Calcular Newton-Raphson',self.calcular),('Limpiar',self.limpiar)]:
             boton=QPushButton(nombre)
             boton.setCursor(Qt.CursorShape.PointingHandCursor)
             boton.setStyleSheet('QPushButton{background:#04335A;color:white;font-weight:700;border:0;border-radius:9px;padding:9px 13px;} QPushButton:hover{background:#4474A3;}')
@@ -90,6 +100,9 @@ class NewtonRaphsonWindow(QWidget):
         splitter.setSizes([260,360])
         principal.addWidget(splitter,1)
 
+        # Mantiene fija la ventana y permite recorrer el contenido verticalmente.
+        instalar_scroll_vertical(self, contenido)
+
     def _dibujar(self,filas=None):
         simbolica,f=preparar_funcion(self.txt_funcion.text().strip())
         x0=float(self.txt_x0.text())
@@ -118,6 +131,22 @@ class NewtonRaphsonWindow(QWidget):
             self.lbl_estado.setText('Función graficada. Puedes calcular Newton-Raphson.')
         except Exception as exc:
             QMessageBox.warning(self,'Error al graficar',str(exc))
+
+    def sugerir_inicial(self):
+        try:
+            candidatos = buscar_aproximaciones_iniciales(self.txt_funcion.text().strip(), -10, 10)
+            if not candidatos:
+                QMessageBox.information(self, "Sin candidatos", "No se encontraron raíces candidatas en [-10, 10]. Amplía el rango o introduce X0 manualmente.")
+                return
+            opciones = [f"{i+1}. X0={c['x0']:.10g} | residuo estimado={c['residuo_estimado']:.3g} | {c['tipo']} ({c['confianza']})" for i,c in enumerate(candidatos)]
+            elegido, ok = QInputDialog.getItem(self, "Sugerencias de X0", "Selecciona una aproximación inicial:", opciones, 0, False)
+            if ok and elegido:
+                indice = opciones.index(elegido)
+                self.txt_x0.setText(f"{candidatos[indice]['x0']:.12g}")
+                self.lbl_estado.setText("X0 sugerido por el análisis de la función. Comprueba la convergencia al calcular.")
+                self._dibujar()
+        except Exception as exc:
+            QMessageBox.warning(self, "No se pudieron sugerir valores", str(exc))
 
     def calcular(self):
         try:

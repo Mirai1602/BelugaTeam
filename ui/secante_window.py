@@ -22,7 +22,8 @@ from PyQt6.QtWidgets import (
     QTextEdit,
     QMessageBox,
     QHeaderView,
-    QSplitter
+    QSplitter,
+    QInputDialog,
 )
 
 from matplotlib.backends.backend_qtagg import (
@@ -31,8 +32,13 @@ from matplotlib.backends.backend_qtagg import (
 from matplotlib.figure import Figure
 
 from core.biseccion import preparar_funcion
+from core.expresiones import buscar_aproximaciones_iniciales
 from core.secante import resolver_secante
+from ui.teclado_matematico import crear_teclado_matematico
+from ui.scroll_utils import instalar_scroll_vertical
 
+
+from ui.exportador_pdf import instalar_boton_exportar
 
 class SecanteWindow(QWidget):
     """Ventana para resolver ecuaciones mediante Secante."""
@@ -44,10 +50,12 @@ class SecanteWindow(QWidget):
         self.setStyleSheet("background-color: #F4F8FB;")
 
         self._crear_interfaz()
+        instalar_boton_exportar(self, "Método de la Secante")
 
     def _crear_interfaz(self):
 
-        principal = QVBoxLayout(self)
+        contenido = QWidget()
+        principal = QVBoxLayout(contenido)
         principal.setContentsMargins(20, 16, 20, 16)
         principal.setSpacing(10)
 
@@ -137,6 +145,10 @@ class SecanteWindow(QWidget):
 
         principal.addWidget(tarjeta)
 
+        # Teclado matemático desplegable para introducir la función.
+        self.teclado_matematico = crear_teclado_matematico(self.txt_funcion)
+        principal.addWidget(self.teclado_matematico)
+
         # =====================================
         # BOTONES
         # =====================================
@@ -146,6 +158,7 @@ class SecanteWindow(QWidget):
 
         botones = [
             ("Graficar función", self.graficar),
+            ("Sugerir X0 y X1", self.sugerir_iniciales),
             ("Calcular Secante", self.calcular),
             ("Limpiar", self.limpiar)
         ]
@@ -333,6 +346,9 @@ class SecanteWindow(QWidget):
 
         principal.addWidget(splitter, 1)
 
+        # El teclado y los resultados quedan dentro de un área desplazable.
+        instalar_scroll_vertical(self, contenido)
+
     # =====================================
     # DIBUJAR GRÁFICA
     # =====================================
@@ -505,6 +521,26 @@ class SecanteWindow(QWidget):
     # =====================================
     # BOTÓN CALCULAR
     # =====================================
+
+    def sugerir_iniciales(self):
+        try:
+            candidatos = buscar_aproximaciones_iniciales(self.txt_funcion.text().strip(), -10, 10)
+            if not candidatos:
+                QMessageBox.information(self, "Sin candidatos", "No se encontraron raíces candidatas en [-10, 10]. Amplía el rango o introduce X0 y X1 manualmente.")
+                return
+            opciones = [f"{i+1}. [{c['a']:.8g}, {c['b']:.8g}] | residuo estimado={c['residuo_estimado']:.3g} | {c['tipo']} ({c['confianza']})" for i,c in enumerate(candidatos)]
+            elegido, ok = QInputDialog.getItem(self, "Sugerencias de Secante", "Selecciona un par de valores iniciales:", opciones, 0, False)
+            if ok and elegido:
+                c = candidatos[opciones.index(elegido)]
+                x0, x1 = c['a'], c['b']
+                if abs(x1-x0) < 1e-12:
+                    x0, x1 = c['x0']-1e-3, c['x0']+1e-3
+                self.txt_x0.setText(f"{x0:.12g}")
+                self.txt_x1.setText(f"{x1:.12g}")
+                self.lbl_estado.setText("Valores iniciales sugeridos. La Secante puede divergir; verifica el residuo y la convergencia.")
+                self._dibujar()
+        except Exception as exc:
+            QMessageBox.warning(self, "No se pudieron sugerir valores", str(exc))
 
     def calcular(self):
 

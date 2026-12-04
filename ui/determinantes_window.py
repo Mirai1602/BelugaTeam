@@ -22,12 +22,15 @@ COLOR_CELESTE_HIELO = "#9ABCE0"
 COLOR_AZUL_CLARO = "#C4D4E6"
 
 
+from ui.exportador_pdf import instalar_boton_exportar
+
 class DeterminantesWindow(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("BelugaCalc - Determinantes")
         self.resize(1100, 800)
         self.init_ui()
+        instalar_boton_exportar(self, "Determinantes y Regla de Cramer")
 
     def init_ui(self):
         self.setStyleSheet(f"background-color: {COLOR_FONDO_APP};")
@@ -301,9 +304,9 @@ class DeterminantesWindow(QWidget):
 
     def actualizar_interfaz_metodo(self, metodo):
         if metodo == "Sarrus":
-            if self.spin_n.value() > 4:
-                self.spin_n.setValue(4)
-            self.spin_n.setRange(2, 4)
+            if self.spin_n.value() > 3:
+                self.spin_n.setValue(3)
+            self.spin_n.setRange(2, 3)
         else:
             self.spin_n.setRange(2, 6)
 
@@ -365,14 +368,14 @@ class DeterminantesWindow(QWidget):
             for j in range(n):
                 item = self.tabla_matriz.item(i, j)
                 texto = item.text().strip() if item else ""
-                val = float(texto.replace(",", ".")) if texto else 0.0
+                val = Fraction(texto.replace(",", ".")) if texto else Fraction(0)
                 fila.append(val)
             matriz_A.append(fila)
 
             if metodo == "Regla de Cramer":
                 item_b = self.tabla_matriz.item(i, n)
                 texto_b = item_b.text().strip() if item_b else ""
-                val_b = float(texto_b.replace(",", ".")) if texto_b else 0.0
+                val_b = Fraction(texto_b.replace(",", ".")) if texto_b else Fraction(0)
                 vector_b.append(val_b)
 
         return matriz_A, vector_b
